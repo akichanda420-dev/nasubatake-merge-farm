@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="robots" content="noindex,nofollow">
+<title>ナス畑マージバレー</title>
+<link rel="icon" href="img/crop_4.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="cv" aria-label="農園"></canvas>
+
+<header id="top">
+  <div class="chip lv"><b id="lv">1</b><div class="bar"><i id="xpbar"></i><span id="xptx"></span></div></div>
+  <div class="chip"><img src="img/crop_6.png" alt=""><span class="lab">コイン</span><b id="coins">0</b></div>
+  <div class="chip"><span class="bolt" aria-hidden="true"></span><span class="lab">元気</span><b id="en">0</b><small id="ent"></small></div>
+</header>
+
+<div id="hint" role="status"></div>
+
+<aside id="orders" aria-label="注文"></aside>
+
+<div id="info" hidden></div>
+
+<nav id="nav">
+  <button id="bCollect">集金<em id="nCollect"></em></button>
+  <button id="bGift">かごを置く<em id="nGift"></em></button>
+  <button id="bShop">屋台</button>
+  <button id="bBook">図鑑<em id="nBook"></em></button>
+  <button id="bMenu">設定</button>
+</nav>
+
+<div id="toast" role="status"></div>
+<dialog id="dlg"></dialog>
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
