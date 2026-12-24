@@ -73,7 +73,8 @@ function discover(o) { const k = o.k + '_' + o.l; if (S.seen[k]) return; S.seen[
 function put(i, o) { S.b[i] = o; pop(i); discover(o); }
 // i と同じものがつながっている範囲
 function group(i, o, skip = -1) { const seen = new Set([i]), q = [i]; while (q.length) for (const j of near(q.pop())) if (!seen.has(j) && j !== skip && open(j) && same(S.b[j], o)) { seen.add(j); q.push(j); } return [...seen]; }
-function merge(i, extra = 0, combo = 1) {
+// 同じものの上に乗せたときだけ呼ぶ(隣に置いただけではマージしない)
+function merge(i, extra = 0) {
   const o = S.b[i]; if (!canMerge(o) || o.l >= maxL(o)) return false;
   const g = group(i, o), n = g.length + extra; if (n < 3) return false;
   const out = Math.floor(n / 5) * 2 + Math.floor(n % 5 / 3), left = n % 5 % 3;
@@ -81,9 +82,8 @@ function merge(i, extra = 0, combo = 1) {
   g.forEach(j => S.b[j] = null);
   let c = 0; for (let k = 0; k < out; k++) { put(g[c], mk(o.k, o.l + 1)); sparks(g[c], 16); c++; }
   for (let k = 0; k < left; k++) { const j = c < g.length ? g[c++] : freeNear(i); if (j >= 0) put(j, mk(o.k, o.l)); }
-  S.st.merge++; snd.merge(o.l + combo); gainXp((o.l * 2 + 1) * out);
-  text(i, combo > 1 ? `${combo}連鎖!` : n >= 5 ? '5マージで2体!' : 'マージ!', '#ffe04a');
-  setTimeout(() => { if (S.b[i] && !(drag && drag.i === i) && merge(i, 0, combo + 1)) ui(); }, 380);
+  S.st.merge++; snd.merge(o.l + 1); gainXp((o.l * 2 + 1) * out);
+  text(i, n >= 5 ? '5マージで2体!' : 'マージ!', '#ffe04a');
   return true;
 }
 function drop(from, to) {
@@ -92,11 +92,10 @@ function drop(from, to) {
   if (t && !movable(t)) { snd.no(); toast(`${nameOf(t)}はタップで片付けよう`); return; }
   if (t && same(o, t)) {
     S.b[from] = null;
-    if (group(to, t).length + 1 >= 3) { merge(to, 1); return; }
-    S.b[from] = o; snd.no(); toast('3つそろうとマージできる'); return;
+    if (merge(to, 1)) return;
+    S.b[from] = o; snd.no(); toast('となりに2つ以上並べてから、上に乗せるとマージできる'); return;
   }
   S.b[from] = t || null; S.b[to] = o; pop(to); snd.pop();
-  if (!merge(to) && t) merge(from);
 }
 function collect(i, quiet) {
   const o = S.b[i]; if (!ready(o)) return 0;
@@ -111,14 +110,14 @@ function collect(i, quiet) {
 function openBasket(i) {
   const o = S.b[i], ls = lines(); S.st.basket++;
   let k = pick(ls); if (S.st.basket === 1) k = 'ramen'; const l = o.lux ? (R() < .15 ? 3 : 2) : R() < Math.min(.3, S.lv * .02) ? 2 : 1;
-  put(i, mk(k, l)); sparks(i); snd.merge(2); merge(i);
+  put(i, mk(k, l)); sparks(i); snd.merge(2);
 }
 function tap(i) {
   if (!open(i)) { regionDlg(region(i)); return; }
   const o = S.b[i]; if (!o) { sel = -1; return; }
   if (o.k === 'field') {
     const j = freeNear(i); if (j < 0) { toast('空きマスがない。マージするか、いらないものを売ろう'); snd.no(); return; }
-    if (!spend(1)) return; const r = R(); S.st.tap++; put(j, mk('crop', S.st.tap <= 6 ? 1 : r < .4 ? 1 : r < .83 ? 2 : 3)); snd.pop(); pop(i); merge(j); sel = -1; return;
+    if (!spend(1)) return; const r = R(); S.st.tap++; put(j, mk('crop', S.st.tap <= 6 ? 1 : r < .4 ? 1 : r < .83 ? 2 : 3)); snd.pop(); pop(i); sel = -1; return;
   }
   if (o.k === 'basket') { openBasket(i); sel = -1; return; }
   if (OBST[o.k]) {
@@ -152,10 +151,10 @@ function placeGifts() { let n = 0; while (S.gifts > 0) { const j = freeNear(idx(
 // ---------- 画面(DOM) ----------
 function hintText() {
   const s = S.st;
-  if (!s.merge) return '同じ花火師をドラッグして、3人をとなり合わせにしてみよう。';
+  if (!s.merge) return '花火師を2人となり合わせに並べて、3人目を上に乗せてみよう。';
   if (s.basket < 1) return '「?」のかごをタップすると、住人が出てくる。';
   if (s.tap < 3) return '真ん中のナス畑をタップして種をとろう(元気を1使う)。';
-  if (!s.order) return '種3つで芽、芽3つで花。注文の品ができたら「届ける」。';
+  if (!s.order) return '2つ並べて3つ目を乗せるとマージ。種→芽→花と育てて「届ける」。';
   if (S.open.length < 2) return S.lv < 2 ? 'マージや注文で経験値をためて、レベル2をめざそう。' : `コインを150ためて、手前の森「せせらぎ畑」をタップして開こう。`;
   return '';
 }
@@ -201,7 +200,7 @@ function regionDlg(r) {
   const g = REGIONS[r], ok = S.lv >= g.lv && S.coins >= g.cost;
   show(`<div class="new"><h2>${g.name}</h2>${g.line ? `<img src="${src(g.line, 1)}" alt=""><p>この土地を開くと、かごから「${LINES[g.line].name}」が出てくるようになる。</p>` : '<p>広くて何もない土地。最終形をめざすための置き場にぴったり。</p>'}<p>必要: レベル${g.lv}(いま${S.lv}) / ${fmt(g.cost)}コイン(いま${fmt(S.coins)})</p><div class="row"><button class="go" data-open="${r}" ${ok ? '' : 'disabled'}>土地を開く</button><button class="sub" data-x>やめる</button></div></div>`);
 }
-function menu() { show(head('設定') + `<p>データはこのブラウザに自動で保存されます。</p><p>操作: ドラッグで移動とマージ、タップで集金など。何もない場所のドラッグで画面移動、ホイールか2本指で拡大縮小。5つそろえてマージすると2体になってお得です。</p><div class="row"><button data-mute>${S.mute ? '音を出す' : '音を消す'}</button><button class="sub" data-cam>画面の位置を戻す</button><button class="sub" data-reset>最初からやり直す</button></div><p><small>非商用のファンゲームです。キャラクター素材は許可を得て使っています。素材の転載・再利用はご遠慮ください。</small></p>`); }
+function menu() { show(head('設定') + `<p>データはこのブラウザに自動で保存されます。</p><p>操作: ドラッグで移動、並べた同じものの上に乗せるとマージ(合計3つ以上)、タップで集金など。何もない場所のドラッグで画面移動、ホイールか2本指で拡大縮小。4つ並べて5つ目を乗せると、2体になってお得です。</p><div class="row"><button data-mute>${S.mute ? '音を出す' : '音を消す'}</button><button class="sub" data-cam>画面の位置を戻す</button><button class="sub" data-reset>最初からやり直す</button></div><p><small>非商用のファンゲームです。キャラクター素材は許可を得て使っています。素材の転載・再利用はご遠慮ください。</small></p>`); }
 
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) { if (e.target === dlg) { dlg.close(); ui(); } return; }
@@ -234,6 +233,8 @@ function hit(sx, sy) { // 手前の絵を優先し、なければマス
   for (let i = 0; i < N * N; i++) { if (!open(i) || !S.b[i]) continue; const q = pos(i), o = S.b[i], w = isRes(o) ? 25 : 22, h = isRes(o) ? 52 : 34; if (Math.abs(p.x - q.x) < w && p.y < q.y + 12 && p.y > q.y - h && (best < 0 || q.y >= pos(best).y)) best = i; }
   return best >= 0 ? best : cellAt(sx, sy);
 }
+// 落とす先。空きマスはそのまま、別のものや土地の外の上なら、体が重なっている同じものを優先する
+function dropCell(sx, sy, from) { const c = cellAt(sx, sy); if (c >= 0 && open(c) && (!S.b[c] || c === from || same(S.b[c], S.b[from]))) return c; const h = hit(sx, sy); return h >= 0 && h !== from && open(h) && same(S.b[h], S.b[from]) ? h : c; }
 function dia(x, y, s = 1) { cx.beginPath(); cx.moveTo(x, y - 24 * s); cx.lineTo(x + 48 * s, y); cx.lineTo(x, y + 24 * s); cx.lineTo(x - 48 * s, y); cx.closePath(); }
 function sprite(o, x, y, i, t) {
   const r = isRes(o), im = IMG[r || o.k === 'crop' ? o.k + '_' + o.l : o.k]; if (!im.complete || !im.naturalWidth) return;
@@ -256,10 +257,10 @@ function draw(t) {
   for (let i = 0; i < N * N; i++) { const p = pos(i), odd = (i % N + Math.floor(i / N)) % 2; dia(p.x, p.y, 1.01); cx.fillStyle = open(i) ? odd ? '#8fce5c' : '#9cd968' : odd ? '#3f7f5e' : '#468a66'; cx.fill(); }
   let target = -1;
   if (drag && drag.on) {
-    target = cellAt(drag.x, drag.y); const o = S.b[drag.i];
+    target = dropCell(drag.x, drag.y, drag.i); const o = S.b[drag.i];
     if (target >= 0 && open(target)) {
-      let g = []; if (target !== drag.i && canMerge(o) && o.l < maxL(o) && (!S.b[target] || movable(S.b[target]))) g = group(target, o, drag.i);
-      const ok = g.length + (same(S.b[target], o) ? 1 : 0) >= 3; (ok ? g : [target]).forEach(j => { const p = pos(j); dia(p.x, p.y, .94); cx.fillStyle = ok ? '#ffe04acc' : '#ffffff77'; cx.fill(); });
+      let g = []; if (target !== drag.i && same(S.b[target], o)) g = group(target, o, drag.i);
+      const ok = g.length + 1 >= 3; (ok ? g : [target]).forEach(j => { const p = pos(j); dia(p.x, p.y, .94); cx.fillStyle = ok ? '#ffe04acc' : '#ffffff77'; cx.fill(); });
     }
     // 同じ仲間の場所を薄く示す
     if (canMerge(o)) for (let j = 0; j < N * N; j++) if (j !== drag.i && open(j) && same(S.b[j], o)) { const p = pos(j); dia(p.x, p.y, .9); cx.lineWidth = 3; cx.strokeStyle = '#fff'; cx.stroke(); }
@@ -310,7 +311,7 @@ function up(e, cancel) {
   if (!pts.delete(e.pointerId)) return; cv.classList.remove('drag');
   if (pinch) { if (!pts.size) pinch = null; return; }
   const d = drag, p = pan; drag = pan = null; if (cancel) return;
-  if (d && d.on) { const c = cellAt(e.clientX, e.clientY); if (c >= 0 && S.b[d.i]) drop(d.i, c); } else if (d) tap(d.i); else if (p && !p.on) { if (p.i >= 0) tap(p.i); else sel = -1; }
+  if (d && d.on) { const c = S.b[d.i] ? dropCell(e.clientX, e.clientY, d.i) : -1; if (c >= 0) drop(d.i, c); } else if (d) tap(d.i); else if (p && !p.on) { if (p.i >= 0) tap(p.i); else sel = -1; }
   ui();
 }
 cv.addEventListener('pointerup', e => up(e)); cv.addEventListener('pointercancel', e => up(e, true));
