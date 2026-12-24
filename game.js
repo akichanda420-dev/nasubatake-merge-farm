@@ -103,9 +103,10 @@ function collect(i, quiet) {
   if (o.k === 'saruniki') { const w = R() < .5; c *= w ? 2.5 : .3; note = w ? ' 運勝ち!' : ' 運負け…'; if (!w) col = '#b9c4e8'; }
   if (o.k === 'ramen') { tickEnergy(); S.en += o.l; note = ` 元気+${o.l}`; }
   if (o.k === 'ikoan') { gainXp(o.l * 2); note = ` 経験値+${o.l * 2}`; }
-  if (o.k === 'hanabishi') { const x = i % N, y = Math.floor(i / N); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const u = x + a, v = y + b; if ((a || b) && u >= 0 && v >= 0 && u < N && v < N) { const q = S.b[idx(u, v)]; if (isRes(q)) q.t -= 10000; } } sparks(i, 12, ['#ff5c4a', '#ffd93b', '#7be9ff']); }
+  // 花火師どうしは早めない(お互いを回復し続けて無限に集金できてしまうため)。早まるのは1回の仕事につき1度だけ
+  if (o.k === 'hanabishi') { const x = i % N, y = Math.floor(i / N); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const u = x + a, v = y + b; if ((a || b) && u >= 0 && v >= 0 && u < N && v < N) { const q = S.b[idx(u, v)]; if (isRes(q) && q.k !== 'hanabishi' && !q.fast) { q.t -= 10000; q.fast = 1; } } } sparks(i, 12, ['#ff5c4a', '#ffd93b', '#7be9ff']); }
   if (o.k === 'dorapa' && R() < .05 * o.l) { S.gifts++; note = ' かごを運んできた!'; }
-  c = Math.max(1, Math.round(c)); S.coins += c; o.t = now() + period(o); text(i, `+${fmt(c)}${note}`, col); if (!quiet) snd.coin(); pop(i); return c;
+  c = Math.max(1, Math.round(c)); S.coins += c; o.t = now() + period(o); delete o.fast; text(i, `+${fmt(c)}${note}`, col); if (!quiet) snd.coin(); pop(i); return c;
 }
 function openBasket(i) {
   const o = S.b[i], ls = lines(); S.st.basket++;
